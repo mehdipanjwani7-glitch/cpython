@@ -9,6 +9,9 @@
 #include "pycore_modsupport.h"    // _PyArg_NoKwnames()
 #include "pycore_object.h"        // _PyObject_GC_TRACK()
 #include "pycore_pyerrors.h"      // _PyException_AddNote()
+#include "pycore_pystate.h"      // _PyThreadState_GetCurrent()
+#include "pycore_qsbr.h"         // _Py_qsbr_quiescent_state()
+#include "pycore_tstate.h"       // _PyThreadStateImpl
 #include "pycore_stackref.h"      // PyStackRef_AsPyObjectSteal()
 #include "pycore_tuple.h"         // _PyTupleIterObject
 
@@ -434,15 +437,37 @@ tuple_length(PyObject *self)
 }
 
 static int
-tuple_contains(PyObject *self, PyObject *el)
+tuple_contains_impl(PyObject *self, PyObject *el, int report_qsbr)
 {
     PyTupleObject *a = _PyTuple_CAST(self);
     int cmp = 0;
     for (Py_ssize_t i = 0; cmp == 0 && i < Py_SIZE(a); ++i) {
         cmp = PyObject_RichCompareBool(PyTuple_GET_ITEM(a, i), el, Py_EQ);
+#ifdef Py_GIL_DISABLED
+        if (cmp == 0 && report_qsbr && ((size_t)i & 1023u) == 1023u) {
+            _PyThreadStateImpl *tstate =
+                (_PyThreadStateImpl *)_PyThreadState_GetCurrent();
+            _Py_qsbr_quiescent_state(tstate->qsbr);
+        }
+#endif
     }
     return cmp;
 }
+
+static int
+tuple_contains(PyObject *self, PyObject *el)
+{
+    return tuple_contains_impl(self, el, 0);
+}
+
+#ifdef Py_GIL_DISABLED
+int
+_PyTuple_ContainsWithQSBR(PyObject *self, PyObject *value)
+{
+    assert(PyTuple_CheckExact(self));
+    return tuple_contains_impl(self, value, 1);
+}
+#endif
 
 static PyObject *
 tuple_item(PyObject *op, Py_ssize_t i)

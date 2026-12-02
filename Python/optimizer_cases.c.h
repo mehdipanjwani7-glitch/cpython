@@ -3240,7 +3240,11 @@
                 /* Start of uop copied from bytecodes for constant evaluation */
                 PyObject *left_o = PyStackRef_AsPyObjectBorrow(left);
                 PyObject *right_o = PyStackRef_AsPyObjectBorrow(right);
+                #if defined(Py_GIL_DISABLED) && defined(TIER_ONE)
+                int res = _PySequence_ContainsWithQSBR(right_o, left_o);
+                #else
                 int res = PySequence_Contains(right_o, left_o);
+                #endif
                 if (res < 0) {
                     JUMP_TO_LABEL(error);
                 }

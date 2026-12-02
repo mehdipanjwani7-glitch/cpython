@@ -42,6 +42,16 @@ PyAPI_FUNC(int) _PyObject_HasLen(PyObject *o);
 extern Py_ssize_t _PySequence_IterSearch(PyObject *seq,
                                          PyObject *obj, int operation);
 
+#ifdef Py_GIL_DISABLED
+// Opt-in entry for tier-one interpreter membership. The caller must keep seq
+// and obj alive and hold no unprotected pointer into QSBR-reclaimable storage,
+// including in outer native frames. Exact list/tuple scans may report
+// quiescence; other types retain normal slot dispatch. This does not grant
+// that permission to arbitrary C API callers.
+// Exported for internal tests.
+PyAPI_FUNC(int) _PySequence_ContainsWithQSBR(PyObject *seq, PyObject *obj);
+#endif
+
 /* === Mapping protocol ================================================= */
 
 extern int _PyObject_RealIsInstance(PyObject *inst, PyObject *cls);

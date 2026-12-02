@@ -1,7 +1,41 @@
 import threading
 import unittest
 
-from test.support import threading_helper
+from test.support import import_helper, threading_helper
+
+
+class TestContainsQuiescenceOptIn(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.capi = import_helper.import_module('_testinternalcapi')
+
+    def test_reports_only_after_a_continuing_interval(self):
+        for kind in (list, tuple):
+            for size in (0, 1, 1023, 1024, 1025, 2048, 4097):
+                for match in (False, True):
+                    values = [1] * size
+                    if match:
+                        values.append(False)
+                    with self.subTest(kind=kind, size=size, match=match):
+                        progressed, result = self.capi.qsbr_contains_probe(
+                            kind(values), 'optin')
+                        self.assertEqual(result, match)
+                        self.assertEqual(progressed, size >= 1024)
+
+    def test_public_api_and_type_slot_do_not_opt_in(self):
+        for kind in (list, tuple):
+            for entry in ('public', 'slot'):
+                with self.subTest(kind=kind, entry=entry):
+                    progressed, result = self.capi.qsbr_contains_probe(
+                        kind([1] * 4096 + [False]), entry)
+                    self.assertTrue(result)
+                    self.assertFalse(progressed)
+
+    def test_argument_validation(self):
+        with self.assertRaises(TypeError):
+            self.capi.qsbr_contains_probe({}, 'optin')
+        with self.assertRaises(ValueError):
+            self.capi.qsbr_contains_probe([], 'unknown')
 
 
 class Holder:

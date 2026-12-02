@@ -5601,10 +5601,17 @@
                 left = stack_pointer[-2];
                 PyObject *left_o = PyStackRef_AsPyObjectBorrow(left);
                 PyObject *right_o = PyStackRef_AsPyObjectBorrow(right);
+                #if defined(Py_GIL_DISABLED) && defined(TIER_ONE)
+                _PyFrame_SetStackPointer(frame, stack_pointer);
+                _PyFrame_StackPointerValidate(frame);
+                int res = _PySequence_ContainsWithQSBR(right_o, left_o);
+                _PyFrame_StackPointerInvalidate(frame);
+                #else
                 _PyFrame_SetStackPointer(frame, stack_pointer);
                 _PyFrame_StackPointerValidate(frame);
                 int res = PySequence_Contains(right_o, left_o);
                 _PyFrame_StackPointerInvalidate(frame);
+                #endif
                 if (res < 0) {
                     JUMP_TO_LABEL(error);
                 }

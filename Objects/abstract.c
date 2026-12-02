@@ -2260,6 +2260,20 @@ PySequence_Contains(PyObject *seq, PyObject *ob)
     return Py_SAFE_DOWNCAST(result, Py_ssize_t, int);
 }
 
+#ifdef Py_GIL_DISABLED
+int
+_PySequence_ContainsWithQSBR(PyObject *seq, PyObject *ob)
+{
+    if (PyList_CheckExact(seq)) {
+        return _PyList_ContainsWithQSBR(seq, ob);
+    }
+    if (PyTuple_CheckExact(seq)) {
+        return _PyTuple_ContainsWithQSBR(seq, ob);
+    }
+    return PySequence_Contains(seq, ob);
+}
+#endif
+
 /* Backwards compatibility */
 #undef PySequence_In
 int

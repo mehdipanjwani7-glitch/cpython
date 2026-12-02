@@ -13,6 +13,9 @@
 #include "pycore_object.h"        // _PyObject_GC_TRACK(), _PyDebugAllocatorStats()
 #include "pycore_pyatomic_ft_wrappers.h"
 #include "pycore_setobject.h"     // _PySet_NextEntry()
+#include "pycore_pystate.h"      // _PyThreadState_GetCurrent()
+#include "pycore_qsbr.h"         // _Py_qsbr_quiescent_state()
+#include "pycore_tstate.h"       // _PyThreadStateImpl
 #include "pycore_stackref.h"      // _Py_TryIncrefCompareStackRef()
 #include "pycore_tuple.h"         // _PyTuple_FromArraySteal()
 #include "pycore_typeobject.h"    // _Py_TYPE_VERSION_LIST
@@ -707,7 +710,7 @@ list_length(PyObject *a)
 }
 
 static int
-list_contains(PyObject *aa, PyObject *el)
+list_contains_impl(PyObject *aa, PyObject *el, int report_qsbr)
 {
 
     for (Py_ssize_t i = 0; ; i++) {
@@ -721,9 +724,31 @@ list_contains(PyObject *aa, PyObject *el)
         if (cmp != 0) {
             return cmp;
         }
+#ifdef Py_GIL_DISABLED
+        if (report_qsbr && ((size_t)i & 1023u) == 1023u) {
+            _PyThreadStateImpl *tstate =
+                (_PyThreadStateImpl *)_PyThreadState_GetCurrent();
+            _Py_qsbr_quiescent_state(tstate->qsbr);
+        }
+#endif
     }
     return 0;
 }
+
+static int
+list_contains(PyObject *aa, PyObject *el)
+{
+    return list_contains_impl(aa, el, 0);
+}
+
+#ifdef Py_GIL_DISABLED
+int
+_PyList_ContainsWithQSBR(PyObject *self, PyObject *value)
+{
+    assert(PyList_CheckExact(self));
+    return list_contains_impl(self, value, 1);
+}
+#endif
 
 static PyObject *
 list_item(PyObject *aa, Py_ssize_t i)

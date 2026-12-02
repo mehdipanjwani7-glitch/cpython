@@ -16,6 +16,23 @@ class seq(base_set):
         return [self.el][n]
 
 class TestContains(unittest.TestCase):
+    def test_sequence_subclass_contains_override(self):
+        marker = object()
+        for base in (list, tuple):
+            calls = []
+
+            class Override(base):
+                def __contains__(self, value):
+                    calls.append(value)
+                    return value is marker
+
+            data = Override([1] * 2049)
+            with self.subTest(base=base):
+                self.assertTrue(marker in data)
+                self.assertFalse(1 in data)
+                self.assertTrue(1 not in data)
+                self.assertEqual(calls, [marker, 1, 1])
+
     def test_common_tests(self):
         a = base_set(1)
         b = myset(1)

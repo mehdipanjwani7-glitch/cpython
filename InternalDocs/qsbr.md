@@ -138,6 +138,33 @@ by slightly delaying when memory can be reclaimed; the size-based thresholds
 above bound that extra memory.
 
 
+## Cooperative progress in interpreter membership scans
+
+In free-threaded builds, the tier-one interpreter uses
+`_PySequence_ContainsWithQSBR()` for membership operations. For exact lists
+and tuples, the scan reports quiescence every 1,024 continuing iterations.
+List scans release their temporary element reference before reporting and
+do not retain a backing-array pointer between iterations. Tuple storage is
+protected by the live immutable receiver. Each report reloads the current
+thread state after any comparison callback.
+
+This is an explicit internal opt-in, not a property of the public
+`PySequence_Contains()` API or the types' `sq_contains` slots. Subclasses and
+other types retain normal slot dispatch. Index and count methods are not
+opted in. The interpreter keeps the operand stack references live and
+publishes its frame stack pointer before the escaping call, just as for
+normal membership dispatch. Its entry already permits quiescence through
+the existing periodic checks.
+
+Tier-two execution and optimizer constant evaluation retain the public
+membership path. Opting either in requires a separate caller review.
+
+Any additional native caller must establish that it holds no unprotected
+pointer into QSBR-reclaimable storage, including in outer native frames.
+Keeping the sequence and searched object alive alone does not establish
+this condition. The opt-in reports sequence progress; it does not drain
+delayed-free queues or introduce pending-call processing.
+
 ## Limitations
 
 Determining the `rd_seq` requires scanning over all thread states. This operation

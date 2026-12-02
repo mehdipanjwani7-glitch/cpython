@@ -1,0 +1,4 @@
+Free-threaded builds periodically report QSBR progress during tier-one
+interpreter membership scans of exact lists and tuples, allowing eligible
+retired memory to be reclaimed sooner. Native C API membership retains its
+existing path.

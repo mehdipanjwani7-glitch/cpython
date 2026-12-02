@@ -27,6 +27,11 @@ PyAPI_FUNC(PyObject *) _PyList_GetItemRef(PyListObject *, Py_ssize_t i);
 PyAPI_FUNC(int) _PyList_GetItemRefNoLock(PyListObject *, Py_ssize_t, _PyStackRef *);
 #endif
 
+#ifdef Py_GIL_DISABLED
+// Only for callers satisfying the quiescence contract in pycore_abstract.h.
+extern int _PyList_ContainsWithQSBR(PyObject *, PyObject *);
+#endif
+
 #define _PyList_ITEMS(op) _Py_RVALUE(_PyList_CAST(op)->ob_item)
 
 PyAPI_FUNC(int)

@@ -23,6 +23,11 @@ extern PyStatus _PyTuple_InitGlobalObjects(PyInterpreterState *);
 
 PyAPI_FUNC(void) _PyStolenTuple_Free(PyObject *self);
 
+#ifdef Py_GIL_DISABLED
+// Only for callers satisfying the quiescence contract in pycore_abstract.h.
+extern int _PyTuple_ContainsWithQSBR(PyObject *, PyObject *);
+#endif
+
 #define _PyTuple_ITEMS(op) _Py_RVALUE(_PyTuple_CAST(op)->ob_item)
 
 PyAPI_FUNC(PyObject *)_PyTuple_FromStackRefStealOnSuccess(const union _PyStackRef *, Py_ssize_t);

@@ -10,6 +10,7 @@
 #undef NDEBUG
 
 #include "Python.h"
+#include "pycore_abstract.h"      // _PySequence_ContainsWithQSBR()
 #include <string.h>
 #include "pycore_backoff.h"       // JUMP_BACKWARD_INITIAL_VALUE
 #include "pycore_bitutils.h"      // _Py_bswap32()
@@ -37,6 +38,8 @@
 #include "pycore_pyerrors.h"      // _PyErr_ChainExceptions1()
 #include "pycore_pylifecycle.h"   // _PyInterpreterConfig_InitFromDict()
 #include "pycore_pystate.h"       // _PyThreadState_GET()
+#include "pycore_qsbr.h"          // QSBR_INCR, QSBR_LEQ()
+#include "pycore_tstate.h"        // _PyThreadStateImpl
 #include "pycore_runtime_structs.h" // _PY_NSMALLPOSINTS
 #include "pycore_time.h"          // _PyTime_FromSecondsObject()
 #include "pycore_unicodeobject.h" // _PyUnicode_TransformDecimalAndSpaceToASCII()
@@ -3482,7 +3485,55 @@ static PyTypeObject SelfInterruptingContextManager_Type = {
 };
 
 
+#ifdef Py_GIL_DISABLED
+static PyObject *
+qsbr_contains_probe(PyObject *Py_UNUSED(module), PyObject *args)
+{
+    PyObject *sequence;
+    const char *entry;
+    if (!PyArg_ParseTuple(args, "Os:qsbr_contains_probe", &sequence, &entry)) {
+        return NULL;
+    }
+    if (!PyList_CheckExact(sequence) && !PyTuple_CheckExact(sequence)) {
+        PyErr_SetString(PyExc_TypeError, "expected an exact list or tuple");
+        return NULL;
+    }
+    int opted_in = strcmp(entry, "optin") == 0;
+    int slot = strcmp(entry, "slot") == 0;
+    if (!opted_in && !slot && strcmp(entry, "public") != 0) {
+        PyErr_SetString(PyExc_ValueError, "unknown membership entry");
+        return NULL;
+    }
+    _PyThreadStateImpl *tstate = (_PyThreadStateImpl *)_PyThreadState_GET();
+    // Setup precedes simulated retirement. Observe progress entirely in C,
+    // before returning through an interpreter eval-breaker checkpoint.
+    uint64_t goal = _Py_atomic_add_uint64(&tstate->qsbr->shared->wr_seq,
+                                         QSBR_INCR) + QSBR_INCR;
+    int result;
+    if (opted_in) {
+        result = _PySequence_ContainsWithQSBR(sequence, Py_False);
+    }
+    else if (slot) {
+        result = Py_TYPE(sequence)->tp_as_sequence->sq_contains(sequence,
+                                                             Py_False);
+    }
+    else {
+        result = PySequence_Contains(sequence, Py_False);
+    }
+    tstate = (_PyThreadStateImpl *)_PyThreadState_GET();
+    uint64_t observed = _Py_atomic_load_uint64_acquire(&tstate->qsbr->seq);
+    if (result < 0) {
+        return NULL;
+    }
+    return Py_BuildValue("(OO)", QSBR_LEQ(goal, observed) ? Py_True : Py_False,
+                         result ? Py_True : Py_False);
+}
+#endif
+
 static PyMethodDef module_functions[] = {
+#ifdef Py_GIL_DISABLED
+    {"qsbr_contains_probe", qsbr_contains_probe, METH_VARARGS, NULL},
+#endif
     {"get_configs", get_configs, METH_NOARGS},
     {"get_eval_frame_stats", get_eval_frame_stats, METH_NOARGS, NULL},
     {"get_recursion_depth", get_recursion_depth, METH_NOARGS},
